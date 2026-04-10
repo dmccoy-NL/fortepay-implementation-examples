@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OCC KYC — Forte widget example</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        max-width: 40rem;
+        margin: 2rem auto;
+        padding: 0 1rem;
+      }
+      #status {
+        color: #444;
+        font-size: 0.9rem;
+        margin-bottom: 1rem;
+      }
+      button {
+        padding: 0.5rem 1rem;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>OCC KYC</h1>
+    <p id="status">Loading widget script…</p>
+    <div id="forte-payments-widget"></div>
+    <p>
+      <button type="button" id="start-kyc" disabled>Start KYC</button>
+    </p>
+    <p style="font-size: 0.85rem; color: #666">
+      Wire your wallet and SIWE in the click handler, then uncomment <code>await startKyc(...)</code>.
+    </p>
+    <script type="module">
+      // When this page is served by examples/server, use '' (same origin). If you host web/ elsewhere, set the BFF origin, e.g. 'http://localhost:3001'.
+      const backendBaseUrl = 'http://localhost:3001';
+      const widgetCdnBase = 'https://payments.sandbox.lemmax.com';
+
+      const statusEl = document.getElementById('status');
+      const startBtn = document.getElementById('start-kyc');
+
+      function setStatus(text) {
+        statusEl.textContent = text;
+      }
+
+      async function loadWidgetScript() {
+        const r = await fetch(`${backendBaseUrl}/api/widget/manifest`, {
+          method: 'GET',
+          credentials: 'same-origin',
+        });
+        const json = await r.json();
+        const fileName = json?.data?.file_name;
+        const digest = json?.data?.integrity?.digest;
+        if (!fileName) {
+          throw new Error('Manifest did not return data.file_name');
+        }
+        const src = `${widgetCdnBase.replace(/\/$/, '')}/${fileName}`;
+        await new Promise((resolve, reject) => {
+          const s = document.createElement('script');
+          s.src = src;
+          s.type = 'module';
+          s.async = true;
+          if (digest) {
+            s.integrity = digest;
+            s.crossOrigin = 'anonymous';
+          }
+          s.onload = () => resolve(undefined);
+          s.onerror = () => reject(new Error('Failed to load widget script'));
+          document.head.appendChild(s);
+        });
+      }
+
+      try {
+        await loadWidgetScript();
+        setStatus('Widget script loaded. Connect wallet + SIWE, then use Start KYC.');
+        startBtn.disabled = false;
+      } catch (e) {
+        console.error(e);
+        setStatus(e instanceof Error ? e.message : String(e));
+      }
+
+      async function startKyc({ address, preparedMessage, signature, chainName }) {
+        const res = await fetch(`${backendBaseUrl}/api/kyc/occ/start`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            address,
+            message: preparedMessage,
+            signature,
+            chainName,
+          }),
+        });
+        const payload = await res.json();
+        if (!res.ok) throw new Error(JSON.stringify(payload));
+
+        window.initFortePaymentsWidget(
+          { containerId: 'forte-payments-widget', data: payload.data },
+          false
+        );
+      }
+
+      document.getElementById('start-kyc').addEventListener('click', async () => {
+        try {
+          // Build SIWE with your wallet, then:
+          // await startKyc({ address, preparedMessage: message, signature, chainName });
+          setStatus('Plug in SIWE from your wallet, then call startKyc(...) — see README.');
+        } catch (err) {
+          console.error(err);
+          setStatus(err instanceof Error ? err.message : String(err));
+        }
+      });
+
+      document.addEventListener('ForteKycSuccess', (e) => {
+        console.log('KYC verified', e.detail);
+      });
+      document.addEventListener('ForteKycFailure', (e) => {
+        console.log('KYC rejected', e.detail);
+      });
+      document.addEventListener('ForteKycInProgress', (e) => {
+        console.log('KYC still in progress', e.detail);
+      });
+      document.addEventListener('FortePaymentsWidgetClosed', (e) => {
+        console.log('Widget closed', e.detail);
+      });
+    </script>
+  </body>
+</html>

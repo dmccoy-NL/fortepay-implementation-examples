@@ -11,7 +11,7 @@ End-to-end, your backend typically exposes:
 - `POST /api/kyc/occ/start` → Forte `POST /compliance/v2/kyc` with `action.type: 'OCC_RULES_ENGINE'` and SIWE on the customer wallet (same pattern as OCC preclaim-style integrations).
 - `GET /api/widget/manifest` → Forte `GET /payments/v1/widget/manifest` so the browser can load the **versioned** widget bundle with **SRI** (manifest-driven loading, as used in Forte production ramp-style host apps).
 
-Everything here is **documentation and copy-paste snippets** only. Runnable sample projects are not included yet.
+A minimal **runnable** Express + static HTML sample lives under **`examples/`**: the BFF is **`examples/server/`** (see `package.json` and `.env.local.example` there); static assets are **`examples/web/`**. The sections below remain the canonical integration reference.
 
 ---
 
@@ -466,4 +466,5 @@ This README is self-contained. For details that change by tenant or release, use
 
 ## Roadmap
 
-Runnable sample projects may be added in a future update. This repository currently documents the OCC KYC / preclaim integration pattern only.
+- **`examples/`** — **`server/`** Express BFF (`/api/kyc/occ/start`, `/api/widget/manifest`) and **`web/index.html`** manifest + SIWE flow. Copy `server/.env.local.example` to `server/.env.local`, then run `pnpm install` and `pnpm start` inside **`examples/server/`**.
+- **React (Vite)** — optional follow-up app can reuse the same server (proxy `/api` to the Express port as in this README).

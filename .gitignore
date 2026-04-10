@@ -1,0 +1,20 @@
+# Dependencies (any package under examples/ or repo root)
+node_modules/
+
+# Secrets — never commit
+.env
+.env.local
+.env.*.local
+
+# pnpm content-addressable store when `store-dir` is set inside the repo
+# (default is a global store outside the project; this covers local/CI layouts)
+.pnpm-store/
+
+# Frontend builds (e.g. future Vite React example)
+dist/
+build/
+.vite/
+
+# Misc
+*.log
+.DS_Store
