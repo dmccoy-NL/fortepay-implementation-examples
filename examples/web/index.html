@@ -34,12 +34,85 @@
       <button type="button" id="start-kyc" disabled>Start KYC</button>
     </p>
     <p style="font-size: 0.85rem; color: #666">
-      Wire your wallet and SIWE in the click handler, then uncomment <code>await startKyc(...)</code>.
+      Uses EIP-4361 SIWE (same pattern as Forte OCC preclaim): <code>siwe</code> for the message, <code>ethers</code> to connect the injected wallet and sign. Requires a browser wallet (e.g. MetaMask).
     </p>
     <script type="module">
-      // When this page is served by examples/server, use '' (same origin). If you host web/ elsewhere, set the BFF origin, e.g. 'http://localhost:3001'.
-      const backendBaseUrl = 'http://localhost:3001';
+      import { BrowserProvider, getAddress } from 'https://esm.sh/ethers@6.13.4';
+      import { SiweMessage } from 'https://esm.sh/siwe@2.3.2';
+
+      // BFF origin for /api/* (use '' when the HTML is served from the same host:port as examples/server).
+      const backendBaseUrl = '';
       const widgetCdnBase = 'https://payments.sandbox.lemmax.com';
+
+      /**
+       * EIP-4361 `domain` and `uri` are baked into the SIWE string → sent in POST bodies to Forte.
+       * Using `window.location` while developing on localhost embeds `localhost` in that payload; some WAFs block it.
+       * Set these to the window.location.origin and window.location.host as Forte expects for your app.
+       */
+      const SIWE_DOMAIN = 'demo.lemmax.com'; // window.location.host
+      const SIWE_URI = 'https://demo.lemmax.com'; // window.location.origin
+
+      /** Aligns with Forte OCC / preclaim UI — extend if you need more chains. */
+      const CHAIN_ID_TO_NAME = new Map([
+        [80002, 'amoy'],
+        [84532, 'base_sepolia'],
+        [421614, 'arbitrum_sepolia'],
+        [11155111, 'sepolia'],
+        [1, 'ethereum'],
+        [56, 'binance_smart_chain'],
+        [137, 'polygon'],
+        [8453, 'base'],
+        [42161, 'arbitrum_one'],
+        [43114, 'avalanche_c'],
+      ]);
+
+      function getChainName(chainId) {
+        return CHAIN_ID_TO_NAME.get(chainId);
+      }
+
+      function getNonce() {
+        const charset = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+        let result = '';
+        for (let i = 0; i < 8; i++) {
+          result += charset[Math.floor(Math.random() * charset.length)];
+        }
+        return result;
+      }
+
+      async function buildSiweWithWallet() {
+        const eth = window.ethereum;
+        if (!eth) {
+          throw new Error('No injected Ethereum provider. Install MetaMask or another EVM wallet.');
+        }
+        const provider = new BrowserProvider(eth);
+        await provider.send('eth_requestAccounts', []);
+        const signer = await provider.getSigner();
+        const address = await signer.getAddress();
+        const network = await provider.getNetwork();
+        const chainId = Number(network.chainId);
+        const chainName = getChainName(chainId);
+        if (!chainName) {
+          throw new Error(
+            `Chain id ${chainId} is not mapped in this demo. Add it to CHAIN_ID_TO_NAME or switch networks.`
+          );
+        }
+
+        const nonce = getNonce();
+        const eip55 = getAddress(address);
+        const message = new SiweMessage({
+          domain: SIWE_DOMAIN,
+          address: eip55,
+          statement:
+            'I accept the Forte Foundation Terms of Service: https://www.fortefoundation.io/terms-of-use/',
+          uri: SIWE_URI,
+          version: '1',
+          chainId,
+          nonce,
+        });
+        const preparedMessage = message.prepareMessage();
+        const signature = await signer.signMessage(preparedMessage);
+        return { address: eip55, message: preparedMessage, signature, chainName };
+      }
 
       const statusEl = document.getElementById('status');
       const startBtn = document.getElementById('start-kyc');
@@ -84,13 +157,13 @@
         setStatus(e instanceof Error ? e.message : String(e));
       }
 
-      async function startKyc({ address, preparedMessage, signature, chainName }) {
+      async function startKyc({ address, message, signature, chainName }) {
         const res = await fetch(`${backendBaseUrl}/api/kyc/occ/start`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             address,
-            message: preparedMessage,
+            message,
             signature,
             chainName,
           }),
@@ -106,9 +179,11 @@
 
       document.getElementById('start-kyc').addEventListener('click', async () => {
         try {
-          // Build SIWE with your wallet, then:
-          // await startKyc({ address, preparedMessage: message, signature, chainName });
-          setStatus('Plug in SIWE from your wallet, then call startKyc(...) — see README.');
+          setStatus('Connect wallet and sign SIWE…');
+          const { address, message, signature, chainName } = await buildSiweWithWallet();
+          setStatus('Starting KYC…');
+          await startKyc({ address, message, signature, chainName });
+          setStatus('KYC widget initialized.');
         } catch (err) {
           console.error(err);
           setStatus(err instanceof Error ? err.message : String(err));

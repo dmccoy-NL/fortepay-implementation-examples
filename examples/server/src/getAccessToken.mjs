@@ -3,7 +3,6 @@
  */
 export async function getAccessToken() {
   const base = process.env.FORTE_API_URL;
-  console.log('getAccessToken', base);
   if (!base) {
     throw new Error('FORTE_API_URL is not set');
   }
@@ -15,11 +14,6 @@ export async function getAccessToken() {
       client_secret: process.env.FORTE_CLIENT_SECRET,
     }),
   });
-  // console.log(`${base}/auth/v1/oauth2/token`);
-  // console.log({client_id: process.env.FORTE_CLIENT_ID,
-  //   client_secret: process.env.FORTE_CLIENT_SECRET});
-
-    console.log('res',res);
   const json = await res.json();
   if (!res.ok) throw new Error(json?.message || `Token failed: ${res.status}`);
   return json.data.access_token;
