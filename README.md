@@ -467,4 +467,4 @@ This README is self-contained. For details that change by tenant or release, use
 ## Roadmap
 
 - **`examples/`** — **`server/`** Express BFF (`/api/kyc/occ/start`, `/api/widget/manifest`) and **`web/index.html`** manifest + SIWE flow. Copy `server/.env.local.example` to `server/.env.local`, then run `pnpm install` and `pnpm start` inside **`examples/server/`**.
-- **React (Vite)** — optional follow-up app can reuse the same server (proxy `/api` to the Express port as in this README).
+- **`examples/react/`** — Vite + React + TypeScript: same flow as `web/` (`pnpm install`, copy `.env.example` → `.env`, `pnpm dev`). Proxies `/api` to `http://localhost:3001` — run **`examples/server`** first.
